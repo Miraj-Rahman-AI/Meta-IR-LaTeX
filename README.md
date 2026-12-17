@@ -266,28 +266,8 @@ in LLM,” in *2026 IEEE International Conference on Multimedia and
 Expo (ICME)*, 2026, pp. 1–6,
 doi: 10.1109/ICME66108.2026.11791657.
 
-## Authors
 
-| Author | Affiliation |
-|---|---|
-| **Mahabubur Rahman Miraj** | College of Computer Science, Chongqing University |
-| **Hongyu Huang** | College of Computer Science, Chongqing University |
-| **Nankun Mu** | College of Computer Science, Chongqing University |
-| **Chao Chen** | College of Computer Science, Chongqing University |
-| **Shanqin Yi** | School of Economics and Business Administration, Chongqing University |
 
-## Contact
-
-For research inquiries, academic discussions, or questions regarding
-the manuscript, please contact:
-
-**Mahabubur Rahman Miraj**  
-College of Computer Science  
-Chongqing University, Chongqing, China
-
-- **Email:** [miraj@stu.cqu.edu.cn](mailto:miraj@stu.cqu.edu.cn)
-- **GitHub:** [Miraj-Rahman-AI](https://github.com/Miraj-Rahman-AI)
-- **Publication:** [IEEE Xplore](https://ieeexplore.ieee.org/document/11791657)
 
 ## Copyright and Usage
 
@@ -305,7 +285,5 @@ files remain subject to their respective licenses.
 **META-IR | IEEE ICME 2026**
 
 Adaptive Safety Alignment · Meta-Learning · Introspective Reasoning · Trustworthy AI
-
-⭐ If you find this research helpful, please consider starring this repository.
 
 </div>
