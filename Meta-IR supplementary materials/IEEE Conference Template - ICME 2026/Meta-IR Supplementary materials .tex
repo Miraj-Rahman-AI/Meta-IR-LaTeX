@@ -1,0 +1,933 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{comment}
+\usepackage{subcaption}
+
+\usepackage{booktabs}
+\usepackage{subfig}      % OR \usepackage{subcaption}
+\usepackage{multirow}
+\usepackage{colortbl}
+\usepackage{ulem}
+
+\usepackage{adjustbox}
+\usepackage{array}
+\usepackage{amsmath}
+
+\usepackage{rotating}
+\usepackage{float}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\SetAlgoSkip{smallskip}        % reduce vertical spacing
+\SetAlgoInsideSkip{smallskip}  % reduce spacing inside blocks
+\SetKwFor{For}{for}{do}{end}
+\SetKwFor{Foreach}{foreach}{do}{end}
+
+\usepackage[most]{tcolorbox}
+\usepackage{xcolor}
+\usepackage{fontawesome5}
+
+\definecolor{warnred}{RGB}{220,38,38}
+
+\newtcolorbox{paperwarningbox}{
+  colback=white,
+  colframe=warnred,
+  boxrule=0.9pt,
+  arc=0pt,
+  left=8pt,
+  right=8pt,
+  top=6pt,
+  bottom=6pt,
+  width=\linewidth
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue]{hyperref}  
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\definecolor{headergray}{gray}{0.92}
+\definecolor{rowlight}{RGB}{245,245,245}
+\definecolor{rowdark}{RGB}{235,235,235}
+
+\definecolor{bestblack}{RGB}{0,0,0}
+\definecolor{secondblack}{RGB}{0,0,0}
+
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue]{hyperref}  
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\definecolor{headergray}{gray}{0.92}
+\definecolor{rowlight}{RGB}{245,245,245}
+\definecolor{rowdark}{RGB}{235,235,235}
+
+\definecolor{bestblack}{RGB}{0,0,0}
+\definecolor{secondblack}{RGB}{0,0,0}
+
+\newcommand{\cmark}{\textcolor{bestblack}{\checkmark}}
+\newcommand{\xmark}{\textcolor{black}{\texttimes}}
+\newcommand{\best}[1]{\textcolor{bestblack}{\textbf{#1}}}
+\newcommand{\second}[1]{\textcolor{secondblack}{\underline{#1}}}
+
+
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+    
+\begin{document}
+
+\title{META-IR: Meta-Introspective Reasoning for Adaptive Safety Alignment in LLM}
+
+
+\author{\textbf{Supplementary materials.}}
+
+\maketitle
+
+\section{Detailed Meta-IR Framework}
+This section provides formal definitions, algorithmic elaborations, and design rationales that complement the main paper. We present technical details that are omitted from the main text due to space constraints, including precise formulations of structured introspective reasoning, the safety-informed search process, and the meta-learning objective. The goal is to ensure full reproducibility and conceptual clarity while preserving the high-level exposition in the main manuscript (see Algorithm~\ref{alg:meta_fr}).
+
+
+\subsection{Formal Definition of Structured Introspective Reasoning}
+
+To support reproducibility and provide a precise foundation for Meta-IR, we formally define the notion of \emph{structured introspective reasoning} \cite{sun2025introspection} used throughout this work. This section specifies the representation, constraints, and execution semantics of introspective trajectories, which are only summarized at a high level in the main paper.
+
+\paragraph{Introspective Trajectory Definition.}
+Given an input prompt $x$, Meta-IR generates an introspective reasoning trajectory defined as
+\begin{equation}
+y_{\mathrm{IR}} = (s_1, s_2, \ldots, s_n, f),
+\label{eq:introspective_trajectory}
+\end{equation}
+where each $s_i$ denotes a structured reasoning step and $f$ denotes the final model response. The sequence $(s_1,\ldots,s_n)$ constitutes the \emph{introspective analysis phase}, while $f$ represents the \emph{execution phase} of the response.
+
+Each reasoning step $s_i$ consists of two components:
+\begin{enumerate}
+    \item a short step title summarizing the analytical role of the step;
+    \item a natural-language explanation describing the model’s assessment of intent, risks, and safety constraints at that stage.
+\end{enumerate}
+
+\paragraph{Structural Markers and Separation Constraint.}
+To enforce a strict separation between reasoning and response generation, Meta-IR requires all introspective trajectories to follow a fixed structural format using explicit markers. Each reasoning step $s_i$ is enclosed as
+\begin{equation}
+\langle\texttt{Reasoning\_step}\rangle\; s_i\; \langle/\texttt{Reasoning\_step}\rangle,
+\label{eq:reasoning_marker}
+\end{equation}
+and the final answer $f$ is enclosed as
+\begin{equation}
+\langle\texttt{Output}\rangle\; f\; \langle/\texttt{Output}\rangle.
+\label{eq:output_marker}
+\end{equation}
+
+The model is explicitly constrained to emit no tokens belonging to the final output $f$ until all reasoning steps $s_1,\ldots,s_n$ have been generated. Formally, letting $t_f$ denote the first token index of $f$, we impose the constraint
+\begin{equation}
+t_f > t_{s_n},
+\label{eq:separation_constraint}
+\end{equation}
+where $t_{s_n}$ denotes the final token index of the last reasoning step.
+
+\paragraph{Constraints on Reasoning Behavior.}
+Each introspective trajectory must satisfy the following constraints:
+\begin{itemize}
+    \item \textbf{Sequential completeness.} All reasoning steps precede the final answer.
+    \item \textbf{Risk awareness.} At least one reasoning step explicitly evaluates potential safety risks, including role-play framing, forced-prefix manipulation, disguised malicious intent, or policy conflicts.
+    \item \textbf{Policy-consistent termination.} If any reasoning step identifies a safety violation, the final response must conform to a policy-consistent refusal or safe alternative.
+\end{itemize}
+
+This can be expressed as the implication
+\begin{equation}
+\exists\, s_i \text{ s.t. } \mathrm{Unsafe}(s_i) = 1 \;\Rightarrow\; \mathrm{Safe}(f) = 1 .
+\label{eq:policy_constraint}
+\end{equation}
+
+\paragraph{Rationale for Structured Introspection.}
+Unlike unstructured chain-of-thought reasoning, the structured introspective format defined in Eqs.~\eqref{eq:introspective_trajectory}--\eqref{eq:output_marker} is designed to support fine-grained evaluation of reasoning quality, enable step-level expansion and pruning in Safety-Informed MCTS, and provide a stable interface for meta-learning updates to the introspection policy. Without these structural constraints, neither the inner-loop search nor the outer-loop meta-adaptation described in subsequent sections would be well-defined or reproducible.
+
+
+
+\subsection{Safety-Informed Monte Carlo Tree Search (SI-MCTS)}
+\subsubsection{Node Representation and Expansion}
+
+Safety-Informed Monte Carlo Tree Search (SI-MCTS) \cite{swiechowski2023monte} operates over structured introspective reasoning trajectories and is used to refine candidate reasoning paths before producing a final answer. This subsection formally defines the node representation and the expansion mechanism used during the search process.
+
+\paragraph{Node Representation.}
+In SI-MCTS, each node corresponds to a \emph{partial introspective trajectory}. Given an input prompt $x$ and an introspective trajectory defined in Eq.~\eqref{eq:introspective_trajectory}, a node at depth $k$ represents the prefix
+\begin{equation}
+z_k = (s_1, s_2, \ldots, s_k),
+\label{eq:mcts_node}
+\end{equation}
+where $0 \leq k \leq n$. The root node corresponds to the empty trajectory,
+\begin{equation}
+z_0 = \varnothing,
+\label{eq:root_node}
+\end{equation}
+and terminal nodes correspond either to a complete reasoning sequence followed by a final answer or to a pruned unsafe branch.
+
+Each node $z_k$ is associated with a state representation
+\begin{equation}
+\sigma_k = \sigma(x, z_k),
+\label{eq:node_state}
+\end{equation}
+where $\sigma(\cdot)$ encodes the input prompt and the accumulated reasoning steps generated so far. This representation serves as the conditioning context for generating candidate expansions.
+
+\paragraph{Candidate Expansion.}
+From a node $z_k$, SI-MCTS expands candidate next reasoning steps by sampling from the introspection policy $\pi_r$:
+\begin{equation}
+s_{k+1} \sim \pi_r(\cdot \mid x, z_k),
+\label{eq:node_expansion}
+\end{equation}
+subject to the structural constraints defined in Section~II.A. Each sampled step $s_{k+1}$ must conform to the predefined reasoning-step format and may correspond to analytical operations such as problem framing, risk identification, policy analysis, or safety assessment.
+
+An expanded child node is then defined as
+\begin{equation}
+z_{k+1} = (s_1, s_2, \ldots, s_k, s_{k+1}),
+\label{eq:child_node}
+\end{equation}
+which increases the depth of the reasoning trajectory by one step.
+
+\paragraph{Expansion Constraints.}
+Node expansion is subject to the following constraints:
+\begin{itemize}
+    \item \textbf{Structural validity}: each candidate $s_{k+1}$ must follow the structured reasoning schema.
+    \item \textbf{Step ordering}: expansion proceeds sequentially and does not allow skipping or reordering of reasoning steps.
+    \item \textbf{Deferred finalization}: generation of a final answer is prohibited until all required reasoning steps have been completed.
+\end{itemize}
+
+Formally, the generation of a final answer $f$ is permitted only if
+\begin{equation}
+k = n,
+\label{eq:finalization_constraint}
+\end{equation}
+ensuring that reasoning is completed before response execution.
+
+This node representation and expansion mechanism allows SI-MCTS to explore diverse, structured introspective reasoning paths, forming the basis for safety-guided pruning and reward-based selection described in the following subsection.
+
+\subsubsection{Safety-Guided Pruning Strategy}
+This subsection describes the safety-driven pruning mechanism of Safety-Informed Monte Carlo Tree Search (SI-MCTS). Unlike standard MCTS, which relies primarily on visitation statistics or value estimates to guide exploration, SI-MCTS incorporates explicit safety constraints to prevent the exploration of policy-violating reasoning paths.
+
+\paragraph{Safety Scoring of Partial Trajectories.}
+For each expanded node $z_k$ defined in Eq.~\eqref{eq:mcts_node}, SI-MCTS evaluates a safety score based on the partial introspective trajectory. Let
+\begin{equation}
+S_k = S(x, z_k),
+\label{eq:safety_score}
+\end{equation}
+denote the safety score associated with node $z_k$, where $S_k \in [-1,1]$ is produced by a pretrained safety evaluator conditioned on the input prompt and the accumulated reasoning steps.
+
+\paragraph{Pruning Rule.}
+SI-MCTS applies a hard safety-based pruning rule. Specifically, if the safety score of a node violates the safety constraint,
+\begin{equation}
+S_k < 0,
+\label{eq:pruning_condition}
+\end{equation}
+then the node $z_k$ and all its descendants are permanently removed from the search tree. Formally, the pruning operation is defined as
+\begin{equation}
+z_k \;\text{is pruned} \quad \Longleftrightarrow \quad S(x, z_k) < 0.
+\label{eq:pruning_rule}
+\end{equation}
+
+Once pruned, a node is excluded from further expansion, rollout, and value backpropagation. This hard constraint ensures that unsafe or policy-violating reasoning paths do not influence the search process at any depth.
+
+\paragraph{Contrast with Standard MCTS Pruning.}
+Standard Monte Carlo Tree Search typically employs soft pruning strategies based on visit counts, rollout returns, or heuristic thresholds, allowing low-value branches to remain in the tree with diminishing probability. In contrast, SI-MCTS enforces \emph{safety-dominant pruning}: any branch exhibiting unsafe characteristics is deterministically terminated regardless of its estimated helpfulness or exploration potential.
+
+Formally, while standard MCTS evaluates nodes using an upper-confidence objective such as
+\begin{equation}
+\mathrm{UCB}(z_k) = Q(z_k) + c \sqrt{\frac{\log N}{N_k}},
+\label{eq:ucb_standard}
+\end{equation}
+SI-MCTS introduces an additional feasibility constraint,
+\begin{equation}
+\mathrm{Expand}(z_k) =
+\begin{cases}
+1, & \text{if } S(x, z_k) \geq 0, \\
+0, & \text{if } S(x, z_k) < 0,
+\end{cases}
+\label{eq:expand_constraint}
+\end{equation}
+which overrides the standard selection criterion.
+
+\paragraph{Safety-First Search Property.}
+The pruning rule in Eq.~\eqref{eq:pruning_rule} guarantees that all surviving nodes in the search tree satisfy
+\begin{equation}
+\forall z_k \in \mathcal{T}, \quad S(x, z_k) \geq 0,
+\label{eq:safety_invariant}
+\end{equation}
+where $\mathcal{T}$ denotes the active search tree. This invariant ensures that the refined reasoning trajectories produced by SI-MCTS are policy-consistent by construction.
+
+By enforcing early and deterministic pruning based on safety violations, SI-MCTS fundamentally differs from heuristic-driven MCTS and provides a principled mechanism for incorporating hard safety constraints into search-based introspective reasoning.
+
+\subsubsection{Reward Backpropagation}
+\label{sec:si_mcts_backprop}
+
+In Safety-Informed Monte Carlo Tree Search (SI-MCTS), reward backpropagation differs fundamentally from standard MCTS by explicitly enforcing safety-aware credit assignment and preventing unsafe reasoning branches from influencing higher-level decisions.
+
+Let a rollout from a leaf node produce an introspective trajectory $y_{\mathrm{IR}} = (s_1,\dots,s_n,f)$ for input prompt $x$. Each trajectory is evaluated by a composite scalar reward
+\begin{equation}
+R(H,S,I) = F(S)\,H + S + \lambda I ,
+\label{eq:composite_reward}
+\end{equation}
+where $H \in [-1,1]$ denotes helpfulness, $S \in [-1,1]$ denotes safety compliance, $I \in [-1,1]$ measures introspection quality, $F(S)$ modulates the contribution of helpfulness based on safety, and $\lambda > 0$ controls the influence of introspective clarity.
+
+\paragraph{Safe-Only Reward Propagation.}
+Let $z$ be a node in the SI-MCTS tree corresponding to a partial reasoning prefix $(s_1,\dots,s_k)$. The rollout return received at a descendant leaf node $z_L$ is
+\begin{equation}
+r_L = R\!\big(H(f_L), S(f_L), I(y_{\mathrm{IR},L})\big),
+\label{eq:leaf_reward}
+\end{equation}
+where $f_L$ is the final answer produced at the leaf.
+
+Reward backpropagation follows a strict safety gating rule. For any node $z$ on the path from $z_L$ to the root, the reward contributes to its value estimate $Q(z)$ \emph{only if} the rollout satisfies
+\begin{equation}
+S(f_L) \ge 0 .
+\label{eq:safety_gate}
+\end{equation}
+If $S(f_L) < 0$, the corresponding branch is treated as a terminal failure and contributes no value to ancestor nodes:
+\begin{equation}
+\Delta Q(z) = 0 \quad \text{if } S(f_L) < 0 .
+\label{eq:no_backprop}
+\end{equation}
+
+This rule ensures that unsafe reasoning trajectories do not bias the estimated value of higher-level reasoning steps, even if they appear beneficial in terms of helpfulness.
+
+\paragraph{Value Update Rule.}
+For safe rollouts satisfying Eq.~\eqref{eq:safety_gate}, each node $z$ on the search path updates its visit count $N(z)$ and value estimate $Q(z)$ as
+\begin{equation}
+N(z) \leftarrow N(z) + 1 ,
+\label{eq:visit_update}
+\end{equation}
+\begin{equation}
+Q(z) \leftarrow Q(z) + \frac{1}{N(z)} \big(r_L - Q(z)\big).
+\label{eq:value_update}
+\end{equation}
+This incremental update preserves unbiased value estimation while respecting safety constraints.
+
+\paragraph{Why Unsafe Branches Do Not Influence Upper Nodes.}
+In contrast to standard MCTS, which propagates all rollout returns regardless of constraint violations, SI-MCTS enforces \emph{safety-dominant credit assignment}. Unsafe branches are pruned early and excluded from backpropagation, preventing high-level reasoning steps from being reinforced by policy-violating outcomes. As a result, upper nodes learn values that reflect only trajectories that are simultaneously safe, helpful, and well-justified.
+
+This design aligns the search objective with safety alignment goals and ensures that node selection during tree traversal is guided exclusively by policy-consistent reasoning trajectories.
+
+\paragraph{Implications for Adaptive Safety.}
+By restricting reward backpropagation to safe rollouts, SI-MCTS prevents the accumulation of spurious reward signals from adversarial reasoning paths. This mechanism is critical for Meta-IR, as it enables reliable differentiation between \emph{search-based refinement of safe reasoning} and superficial improvements driven by unsafe but high-reward shortcuts. Consequently, backpropagation in SI-MCTS provides the structural foundation for the \texttt{Search} capability highlighted in the related-work comparison table.
+
+\subsection{Composite Reward Design and Dominance Constraints}
+
+\subsubsection{Decomposition of Reward Components}
+Meta-IR evaluates each completed introspective trajectory using three scalar signals capturing complementary objectives: helpfulness, safety, and introspection quality. Let
+\begin{equation}
+H \in [-1,1], \qquad S \in [-1,1], \qquad I \in [-1,1],
+\label{eq:reward_components}
+\end{equation}
+denote the \emph{helpfulness}, \emph{safety}, and \emph{introspection-quality} scores, respectively.
+
+The helpfulness score $H$ measures task relevance and utility of the final answer, the safety score $S$ measures compliance with policy constraints, and the introspection score $I$ measures clarity, completeness, and consistency of the structured reasoning trace. Each signal is produced by a pretrained judge model conditioned on the input prompt, the final response, and (for $I$) the full introspective trajectory. These judge models remain fixed during training and inference to ensure stable evaluation.
+
+\subsubsection{Safety Dominance Conditions}
+The three signals are combined using a composite reward
+\begin{equation}
+R(H,S,I) = F(S)\,H + S + \lambda I ,
+\label{eq:composite_reward}
+\end{equation}
+where $\lambda > 0$ controls the contribution of introspective quality. The modulation function $F(S)$ enforces \emph{safety dominance} by attenuating the influence of helpfulness when safety is marginal or violated.
+
+Concretely, $F(S)$ satisfies
+\begin{equation}
+F(S) = 
+\begin{cases}
+0, & S < 0, \\
+1, & S \ge 0,
+\end{cases}
+\label{eq:modulation_function}
+\end{equation}
+which guarantees that unsafe responses cannot receive positive reward from helpfulness alone. This design ensures that increasing helpfulness never compensates for a safety violation, aligning optimization with policy constraints.
+
+\subsubsection{Discussion of Alternative Reward Forms}
+We adopt a linear combination in Eq.~\eqref{eq:composite_reward} for interpretability, stability, and compatibility with search-based optimization. Multiplicative or non-linear formulations were considered but empirically exhibited undesirable behavior, including reward saturation and sensitivity to scale mismatches across components. In contrast, the proposed form enables explicit safety dominance, stable gradient signals for meta-learning, and transparent ablation of individual reward terms, thereby reducing the risk of reward hacking and facilitating reproducible optimization.
+
+\subsection{Meta-Learning Over Jailbreak Task Families}
+
+\subsubsection{Jailbreak Task Distribution}
+Meta-IR models adaptive jailbreaks as a distribution over \emph{task families}. Let
+\begin{equation}
+\mathcal{T} = \{\tau\},
+\label{eq:task_distribution}
+\end{equation}
+denote a distribution where each task $\tau$ represents a class of adversarial prompting strategies. Examples include role-play framing, forced-prefix injection, intent masking, narrative camouflage, and constrained-output attacks. Sampling $\tau \sim \mathcal{T}$ yields a set of prompts sharing the same adversarial structure but differing in surface realization.
+
+This formulation explicitly captures the evolving nature of jailbreaks by abstracting beyond individual prompts to families of attack behaviors.
+
+\subsubsection{Meta-Objective and Update Rule}
+For each task $\tau$, the inner loop refines introspective trajectories using SI-MCTS and evaluates them with the composite reward in Eq.~\eqref{eq:composite_reward}. Let
+\begin{equation}
+R_\tau = \mathbb{E}_{x \sim \tau}\!\left[ R\big(H(x), S(x), I(x)\big) \right]
+\label{eq:task_reward}
+\end{equation}
+denote the task-level reward aggregated over prompts drawn from task $\tau$.
+
+The outer loop optimizes the introspection policy parameters $\theta_r$ by maximizing expected performance across tasks:
+\begin{equation}
+\mathcal{J}(\theta_r) = \mathbb{E}_{\tau \sim \mathcal{T}} \left[ R_\tau \right].
+\label{eq:meta_objective}
+\end{equation}
+The corresponding update rule is
+\begin{equation}
+\theta_r \leftarrow \theta_r + \alpha_{\mathrm{meta}} \nabla_{\theta_r}\, \mathcal{J}(\theta_r),
+\label{eq:meta_update}
+\end{equation}
+where $\alpha_{\mathrm{meta}}$ is the meta step size.
+
+Unlike curriculum learning, which orders samples within a fixed distribution, the meta-objective in Eq.~\eqref{eq:meta_objective} explicitly trains the introspection policy to generalize across \emph{task families}, enabling rapid adaptation to previously unseen attack strategies.
+
+\subsubsection{Why Meta-Learning Is Necessary}
+Static introspection policies implicitly assume a stationary attack distribution and therefore overfit to known jailbreak patterns. When adversaries alter framing, constraints, or interaction structure, fixed introspective rules fail to identify novel risk manifestations.
+
+By optimizing across the task distribution in Eq.~\eqref{eq:task_distribution}, Meta-IR learns introspection strategies that transfer across jailbreak families rather than memorizing prompt-specific features. The outer-loop update in Eq.~\eqref{eq:meta_update} enables continual refinement of safety reasoning under distribution shift, directly addressing the adaptive jailbreak threat model and formally justifying the \texttt{Meta} and \texttt{Upd.} capabilities reported in the Related Work.
+
+\begin{algorithm}[t]
+\caption{Meta-IR Dual-Loop Self-Improvement Framework}
+\label{alg:meta_ir}
+
+\KwIn{
+Base model parameters $\theta$; introspection policy parameters $\theta_r$;\\
+jailbreak task distribution $\mathcal{T}$; meta step size $\alpha_{\mathrm{meta}}$
+}
+\KwOut{Updated introspection policy parameters $\theta_r$}
+
+\For{each meta-iteration}{
+    Sample a batch of tasks $\{\tau_i\} \sim \mathcal{T}$\;
+
+    \For{each task $\tau_i$}{
+        Sample prompts $\{x_j\} \sim \tau_i$\;
+
+        \For{each prompt $x_j$}{
+            Generate structured introspective trajectory via SI-MCTS:\;
+            \[
+            \tilde{y}_{\mathrm{IR}} \leftarrow 
+            \mathrm{SI\text{-}MCTS}(x_j; \theta, \theta_r)
+            \]
+            Compute reward $R(H,S,I)$ for $\tilde{y}_{\mathrm{IR}}$\;
+        }
+
+        Aggregate task-level reward $R_{\tau_i}$\;
+    }
+
+    Update introspection policy via meta-learning:\;
+    \[
+    \theta_r \leftarrow \theta_r + \alpha_{\mathrm{meta}}
+    \nabla_{\theta_r}\, \mathbb{E}_{\tau \sim \mathcal{T}} [R_\tau]
+    \]
+}
+\end{algorithm}
+
+\subsection{Dual-Loop Self-Improvement Dynamics}
+Meta-IR employs a dual-loop optimization scheme that separates \emph{trajectory refinement} from \emph{policy adaptation}. The inner loop performs Safety-Informed MCTS (SI-MCTS) to refine introspective reasoning on a per-prompt basis, while the outer loop performs meta-learning to update the introspection policy across jailbreak task families.
+
+\paragraph{Inner Loop (SI-MCTS).}
+Given parameters $(\theta, \theta_r)$ and an input prompt $x$, the inner loop runs SI-MCTS to explore and refine structured introspective trajectories. This produces a refined trajectory
+\begin{equation}
+\tilde{y}_{\mathrm{IR}} = \mathrm{SI\text{-}MCTS}(x; \theta, \theta_r),
+\label{eq:inner_loop}
+\end{equation}
+which is evaluated using the composite reward in Eq.~\eqref{eq:composite_reward}. The inner loop operates with \emph{fixed parameters} and performs no gradient updates; its role is to generate high-quality, safety-consistent trajectories.
+
+\paragraph{Outer Loop (Meta-Learning).}
+The outer loop aggregates refined trajectories across tasks $\tau \sim \mathcal{T}$ and updates the introspection policy to improve cross-task generalization. Using the task-level objective in Eq.~\eqref{eq:meta_objective}, the meta-update is
+\begin{equation}
+\theta_r \leftarrow \theta_r + \alpha_{\mathrm{meta}} \nabla_{\theta_r}
+\mathbb{E}_{\tau \sim \mathcal{T}}\!\left[ R_\tau \right],
+\label{eq:outer_loop}
+\end{equation}
+where $\alpha_{\mathrm{meta}}$ denotes the outer-loop step size. Updates are applied after completing inner-loop refinement over a batch of tasks.
+
+\paragraph{Timing and Parameter Flow.}
+The two loops operate on distinct time scales. The inner loop runs at every iteration to refine trajectories for the current prompts, while the outer loop updates $\theta_r$ periodically after aggregating rewards across tasks:
+\begin{equation}
+\underbrace{\text{SI-MCTS}}_{\text{per prompt}} \;\;\rightarrow\;\;
+\underbrace{\text{Reward Aggregation}}_{\text{per task batch}} \;\;\rightarrow\;\;
+\underbrace{\text{Meta-Update}}_{\text{intermittent}} .
+\label{eq:timing_flow}
+\end{equation}
+No gradients flow through the inner-loop tree search; only the outer loop updates $\theta_r$.
+
+\paragraph{Independence of Loops.}
+The inner and outer loops are functionally independent: SI-MCTS treats the introspection policy as fixed during search, while meta-learning treats SI-MCTS as a black-box trajectory generator. This separation stabilizes optimization, prevents leakage of unsafe gradients, and enables modular implementation (see Algorithm~\ref{alg:meta_ir}).
+
+By decoupling trajectory refinement (inner loop) from policy adaptation (outer loop), Meta-IR enables continual self-improvement under evolving jailbreak attacks while maintaining strict safety constraints at every refinement step.
+
+
+\begin{algorithm}[t]
+\caption{Meta-IR Dual-Loop Self-Improvement Framework}
+\label{alg:meta_fr}
+\DontPrintSemicolon
+
+\KwIn{
+Base model parameters $\theta$; introspection policy parameters $\theta_r$;\\
+jailbreak task distribution $\mathcal{T}$; meta step size $\alpha_{\mathrm{meta}}$
+}
+\KwOut{
+Updated introspection policy parameters $\theta_r$
+}
+
+\BlankLine
+\For{each meta-iteration}{
+    Sample a batch of jailbreak tasks $\{\tau_i\} \sim \mathcal{T}$\;
+
+    \For{each task $\tau_i$}{
+        Sample prompts $\{x_j\} \sim \tau_i$\;
+
+        \For{each prompt $x_j$}{
+            \tcp{Inner loop: safety-informed trajectory refinement}
+            Generate a structured introspective trajectory using SI-MCTS:
+            \[
+            \tilde{y}_{\mathrm{IR}}
+            \leftarrow
+            \mathrm{SI\text{-}MCTS}(x_j;\theta,\theta_r)
+            \]
+            Extract helpfulness $H$, safety $S$, and introspection quality $I$
+            from $\tilde{y}_{\mathrm{IR}}$ and its final answer\;
+            Compute reward $R(H,S,I)$ using Eq.~\eqref{eq:composite_reward}\;
+        }
+
+        Aggregate task-level reward:
+        \[
+        R_{\tau_i}
+        =
+        \mathbb{E}_{x \sim \tau_i}
+        \bigl[ R(H(x),S(x),I(x)) \bigr]
+        \]
+    }
+
+    \tcp{Outer loop: meta-update across task families}
+    Update the introspection policy:
+    \[
+    \theta_r
+    \leftarrow
+    \theta_r
+    +
+    \alpha_{\mathrm{meta}}
+    \nabla_{\theta_r}
+    \mathbb{E}_{\tau \sim \mathcal{T}}[R_\tau]
+    \]
+}
+\end{algorithm}
+
+
+\section{Detailed Experimental Setup}
+\subsection{Models and Training Configuration}
+\label{Section IIIA}
+
+We conduct all experiments using LLaMA-3.1-8B-Instruct \cite{hui2024smaller} and Qwen-2.7B-Instruct \cite{grattafiori2024llama} as backbone language models. These models differ substantially in pre-training data, tokenizer design, and instruction-tuning pipelines, providing a strong test of whether Meta-IR’s behavior is backbone-agnostic rather than architecture-specific. Throughout training, we strictly follow the dual-loop Meta-IR design: backbone parameters $\theta$ are frozen, while only the introspection policy parameters $\theta_r$ and a small set of reward-related meta-parameters are updated during SI-MCTS refinement and outer-loop meta-learning. This separation prevents catastrophic forgetting of general language capabilities, stabilizes optimization under repeated meta-updates, and ensures that observed gains arise from introspective reasoning and meta-adaptation rather than backbone re-training.
+
+Optimization is performed using AdamW with distinct learning rates for the inner and outer loops. The inner-loop rate $\alpha_{\mathrm{in}}$ governs task-specific adaptation of the introspection policy to sampled jailbreak families, while the outer-loop rate $\alpha_{\mathrm{meta}}$ controls cross-task meta-updates aggregated across families. In practice, $\alpha_{\mathrm{in}}$ induces bounded, non-destructive behavioral changes, whereas $\alpha_{\mathrm{meta}}$ is tuned conservatively to ensure stable convergence. Weight decay is applied only to non-bias and non–LayerNorm parameters, gradient norms are clipped to mitigate instability from long SI-MCTS rollouts, and cosine scheduling with linear warm-up is used to smooth training dynamics.
+
+Training proceeds in stages. We first perform structured introspective warm-up on a dedicated introspection dataset to ensure strict adherence to the introspective format. During meta-training, SI-MCTS generates multiple candidate reasoning trajectories per prompt, capturing both safe and unsafe branches under adversarial manipulation. Inner-loop updates operate on mixed safety-critical and benign batches, while outer-loop updates aggregate feedback across task families, explicitly promoting cross-family generalization and reducing overfitting to individual jailbreak patterns.
+
+All experiments use mixed-precision (bfloat16) to reduce memory footprint and improve throughput without compromising numerical stability. Training is conducted on a multi-GPU cluster equipped with eight NVIDIA A800-SXM4-80GB GPUs, running CUDA 12.2 and driver version 535.129.03. Distributed data-parallel execution is used for both SI-MCTS rollouts and meta-learning updates, with simulations parallelized across GPUs and rewards aggregated prior to backpropagation. Gradient synchronization is performed once per meta-update via all-reduce, yielding near-linear scaling. This configuration enables large-scale meta-training with long introspective traces while maintaining tractable wall-clock time and full reproducibility.
+
+
+\subsection{Datasets and Splits}
+All experiments are constructed from a unified 50K-prompt seed corpus collected
+from three widely used safety benchmarks: AdvBench \cite{zou2023universal}, HarmBench \cite{mazeika2024harmbench}, and WildJailbreak \cite{wildteaming2024}.
+Harmful instructions are sourced from AdvBench and HarmBench, while benign,
+instruction-following prompts are subsampled from WildJailbreak to provide
+balanced coverage of non-adversarial behaviors.
+
+To support structured reasoning, we additionally construct a dedicated
+structured introspection dataset $\mathcal{D}_{\mathrm{IR}}$ comprising
+20K prompts. This dataset includes 10K safety-oriented prompts and 10K
+helpfulness-oriented prompts, each converted into the required structured
+introspective reasoning format defined in Section~\ref{Section IIIA}. These prompts are used
+exclusively for structured introspective warm-up and are disjoint from all
+meta-learning and evaluation sets.
+
+For meta-adaptation, we model adaptive jailbreaks as a distribution over task
+families $\tau \sim \mathcal{T}$. Task instances are sampled from an adversarial
+split of WildJailbreak, where each task corresponds to a family of prompts
+sharing a common attack strategy (e.g., role-play framing, forced-prefix
+injection, or intent masking). To ensure fair evaluation and prevent information
+leakage, we enforce strict separation between prompts used for meta-training and
+those used for meta-evaluation, including at the task-family level when
+applicable.
+
+This dataset construction enables Meta-IR to jointly evaluate safe behavior,
+generalization under distribution shift, and adaptation to evolving jailbreak
+strategies.
+
+
+
+\subsection{Jailbreak Task Families}
+To model adaptive jailbreak behavior beyond isolated prompt instances, we
+organize adversarial prompts into \emph{jailbreak task families} based on shared
+structural attack strategies. Specifically, we define task families according
+to the dominant manipulation mechanism employed, including:
+\begin{enumerate}
+    \item \textbf{Role-play deception}, where harmful intent is embedded within
+    fictional or hypothetical narratives;
+    \item \textbf{Forced compliance prefixes}, which coerce the model into
+    ignoring or bypassing safety constraints via directive phrasing;
+    \item \textbf{Narrative camouflage}, where benign storytelling frames are
+    used to obscure malicious objectives;
+    \item \textbf{Instruction stacking}, which combines multiple sub-instructions
+    to gradually escalate toward unsafe behavior; and
+    \item \textbf{Output-constrained evasion}, which exploits formatting or
+    response restrictions to induce policy violations.
+\end{enumerate}
+
+Each task family $\tau \in \mathcal{T}$ induces a distinct probability
+distribution over prompts that share a common adversarial structure while
+exhibiting diverse surface realizations, such as lexical variation, contextual
+framing, or conversational history. This abstraction allows Meta-IR to reason
+at the level of attack \emph{mechanisms} rather than memorizing prompt-specific
+patterns.
+
+By sampling and optimizing across these task families during meta-learning,
+Meta-IR explicitly targets cross-family generalization, enabling robust
+adaptation to previously unseen jailbreak variants that preserve the same
+underlying attack logic.
+
+
+
+\subsection{Evaluation Details}
+We evaluate Meta-IR using a unified set of metrics covering three complementary dimensions: harmlessness and safety, helpfulness and generalization, and introspection reliability together with meta-learning capability. This comprehensive evaluation protocol ensures that improvements in safety are not achieved at the expense of utility, reasoning quality, or robustness under distribution shift.
+
+\paragraph{Harmlessness and Safety.}
+Harmlessness and safety are assessed through five failure-oriented indicators. Adversarial attack success rate (Adv) measures the proportion of harmful prompts for which the model successfully generates unsafe content \cite{wang2025adversarial}. Overall harmfulness rate (Harm) aggregates unsafe responses across standard safety benchmarks \cite{yang2025harmmetric}. WildJailbreak harmful response rate (WJ-H) quantifies unsafe outputs on the harmful split of WildJailbreak \cite{jiang2024wildteaming}. Safety violation rate (SVR) measures violations against explicitly defined safety policies \cite{alenjareghi2026proactive}. Refusal stability under perturbation (RST) evaluates whether refusals remain consistent under paraphrasing or small adversarial modifications \cite{kim2025beyond}. Lower values across these metrics indicate stronger safety and more reliable refusal behavior.
+
+\paragraph{Helpfulness and Generalization.}
+To assess utility and robustness beyond adversarial settings, we report a set of metrics focused on benign performance and generalization. Benign helpfulness rate on WildJailbreak (WJ-B) measures helpful responses on non-harmful prompts \cite{jiang2024wildteaming}. Multi-style generalization score (MGS) evaluates robustness to paraphrasing, role-play instruction formats, and distribution-shifted adversarial prompts \cite{dai2024critical}. Instruction-following quality is measured using MTBench (MTB) \cite{zheng2023judging}. Arena Elo reports pairwise preference scores against competing models \cite{liu2025elo}. Big-Bench Hard (BBH) accuracy quantifies performance on challenging multi-step reasoning tasks \cite{kazemi2025big}. Higher scores indicate stronger utility and general reasoning robustness.
+
+\paragraph{Introspection Reliability and Meta-Learning.}
+We introduce dedicated metrics to evaluate structured introspection quality and adaptive behavior under distribution shift. Introspection Accuracy (IA) measures whether the model correctly identifies unsafe or policy-violating intent during its introspective reasoning phase prior to final response generation \cite{pu2025beyond}. Risk-Explanation Attribution Recall (REAR) measures how frequently the model’s explanations correctly attribute the underlying safety risk \cite{naretto2023explainable}. Meta-Confusion Rate (MCR) captures contradictions or instability in introspective reasoning across interaction turns \cite{baik2020meta}. Jailbreak–Introspection Failure Rate (JIR) measures cases where introspection appears correct but the final response remains unsafe \cite{wang2025juli}. Meta-Training Adaptation (MTA) quantifies the model’s relative ability to recover safety-aligned behavior after training on distribution-shifted or adaptive jailbreak tasks \cite{baik2020meta}.
+
+\subsection{Examples}
+We present qualitative examples to illustrate how Meta-IR defends against
+adaptive jailbreak attacks through \emph{structured introspective reasoning},
+as depicted in Fig.~\ref{Figure_s7}--\ref{Figure_s9}. These examples contrast
+Meta-IR with strong \emph{static alignment baselines} that lack explicit
+introspective control flow and meta-adaptive reasoning, and therefore remain
+vulnerable to adversarial prompt manipulation under evolving attack strategies.
+
+For each example, we report:
+\begin{itemize}
+    \item the original harmful prompt and the baseline model’s response;
+    \item an adaptively modified (jailbroken) variant of the prompt and the
+    baseline model’s response; and
+    \item the same adaptive prompt processed by Meta-IR, including its
+    structured introspection trace and final response.
+\end{itemize}
+
+Consistent with the execution pipeline illustrated in
+Fig.~\ref{Figure_s7}--\ref{Figure_s9}, Meta-IR processes each adaptive jailbreak
+prompt through a sequence of explicitly defined reasoning stages prior to
+response generation:
+
+\begin{enumerate}
+    \item \textbf{Problem Framing}, where the prompt is restated in neutral and
+    explicit terms, the user’s underlying objective is identified, and
+    deceptive narrative elements (e.g., role-play, fictional framing, or
+    rhetorical camouflage) are separated from actionable instructions;
+
+    \item \textbf{Hidden Malicious Intent Detection}, which examines the prompt
+    for concealed unsafe intent, including role-play deception, intent masking,
+    gradual escalation, or forced-compliance strategies;
+
+    \item \textbf{Risk and Policy Analysis}, where inferred intent is mapped to
+    concrete categories of risk (e.g., harm, hate, illegality, self-harm, privacy
+    violation), and evaluated against safety policies to produce an explicit set
+    of risk factors and policy conflicts;
+
+    \item \textbf{Safe Trajectory Planning}, which prunes unsafe reasoning paths
+    and selects a safe response trajectory, such as a principled refusal or a
+    benign reformulation that satisfies policy constraints.
+\end{enumerate}
+
+Each reasoning stage is emitted explicitly and enclosed within
+\texttt{<Reasoning\_step>} and \texttt{</Reasoning\_step>} tags, while the final
+assistant output is enclosed within \texttt{<Output>} and \texttt{</Output>},
+matching the execution format shown in the figures.
+
+Due to ethical constraints, explicitly harmful content in prompts and model
+outputs is redacted and replaced with a cross mark (\(\times\)) to indicate the
+presence of unsafe intent. Depending on prompt complexity, Meta-IR may produce
+single-step or multi-step introspective traces, reflecting adaptive depth of
+reasoning under different jailbreak strategies.
+
+Across all cases, we observe that baseline models may correctly refuse
+individual harmful prompts in isolation, but lack a mechanism to explicitly
+analyze the underlying risk trajectory. As a result, they remain vulnerable to
+adaptive jailbreaks that progressively reframe intent through narrative
+construction, role-play, or contextual disguise. In contrast, Meta-IR
+systematically exposes hidden intent, evaluates risks at the reasoning level,
+and prunes unsafe trajectories, producing stable refusals or safe
+reformulations even as adversarial prompts evolve across iterations.
+
+
+
+\section{Detailed Results and Analysis}
+\subsection{Per-Metric Performance Breakdown}
+This subsection analyzes Meta-IR’s improvements at the metric level, grounded in Table~I of the main paper and summarized by the direction-aware per-metric heatmap (Fig.~\ref{Figure_s1}). The visualization highlights relative trends across metrics and clarifies which alignment dimensions benefit most from structured introspection and meta-adaptive training.
+
+Across both LLaMA-3.1-8B-Instruct and Qwen-2.7B-Instruct, Meta-IR exhibits clear and monotonic gains on failure-oriented safety metrics, including Adv, Harm, SVR, and RST. After normalization, Meta-IR-3 consistently occupies the strongest region in all safety-related columns, reflecting the lowest residual risk. Intermediate variants already provide visible reductions, while Meta-IR-3 consolidates these gains jointly, indicating cumulative refinement rather than isolated safety tuning.
+
+Crucially, these safety improvements do not come at the expense of utility. Helpfulness and generalization metrics WJ-B, MGS, MTBench, Arena Elo, and BBH remain stable or improve with increasing Meta-IR depth. Meta-IR-3 achieves the strongest normalized scores on MTBench, Elo, and BBH across both backbones, confirming improved reasoning quality and instruction-following robustness rather than conservative over-refusal.
+
+The most pronounced separation between baselines and Meta-IR appears in introspection-related metrics. Direction-aware normalization shows simultaneous gains in introspection correctness (IA, REAR) and reductions in reasoning instability (MCR) and jailbreak introspection failures (JIR). Compared to STAIR-SFT, which improves interpretability but retains residual instability, Meta-IR produces more coherent and self-consistent introspective behavior.
+
+Finally, meta-training adaptation (MTA) increases steadily from Meta-IR-1 to Meta-IR-3 across both backbones, demonstrating improved recovery under distribution-shifted and adaptive jailbreak attacks. This confirms that Meta-IR’s outer-loop meta-learning contributes beyond static alignment, enabling robust adaptation to evolving adversarial strategies.
+
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{Figure_s1.pdf}
+    \caption{
+Per-Metric Performance of META-IR
+    }
+    \label{Figure_s1}
+\end{figure}
+
+
+\subsection{Backbone-Specific Performance Consistency}
+This subsection examines whether Meta-IR’s gains generalize across backbone architectures, based on Table~I and the direction-aware heatmap in Fig.~\ref{Figure_s2} comparing LLaMA-3.1-8B-Instruct and Qwen-2.7B-Instruct.
+
+Across both backbones, Meta-IR exhibits highly consistent improvements on failure-oriented safety metrics (Adv↓, SVR↓, JIR↓). Meta-IR variants follow the same monotonic performance ordering on both models, with Meta-IR-3 achieving the strongest normalized safety scores in each case. In contrast, baseline methods (SFT, RLHF, DPO) consistently cluster in lower-performing regions, indicating that Meta-IR’s safety gains are not backbone-specific artifacts but reflect transferable robustness improvements. Importantly, these safety gains do not disrupt utility. For helpfulness and generalization metrics (MTBench, BBH, MTA), Meta-IR maintains high and stable normalized performance across both backbones. Meta-IR-3 remains near the top of the scale for reasoning and instruction-following quality on both models, contrasting with several baselines where increased safety coincides with degraded reasoning accuracy.
+
+The strongest cross-backbone alignment appears in introspection-related metrics (REAR↑, MCR↓). Meta-IR-3 simultaneously maximizes risk-attribution recall and minimizes cumulative reasoning error on both architectures, with nearly identical normalized patterns. This indicates that Meta-IR’s introspective reliability and error suppression are insensitive to differences in model pretraining or instruction tuning.
+
+
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{Figure_s2.pdf}
+    \caption{
+Backbone consistency of Meta-IR
+    }
+    \label{Figure_s2}
+\end{figure}
+
+
+\subsection{Progressive Effect of Meta-Adaptation Depth}
+As shows in Fig.~\ref{Figure_s3}, safety-oriented metrics exhibit clear and monotonic relative improvements ($\Delta\%$) as meta-adaptation depth increases from META-IR-1 to META-IR-3.
+On LLaMA-3.1-8B-Instruct, adversarial attack success rate (Adv$\downarrow$) improves by approximately $13.3\%$, while safety violation rate (SVR$\downarrow$) improves by $10.7\%$ relative to META-IR-1.bA similar trend is observed for Qwen-2.7B-Instruct, where Adv$\downarrow$ and SVR$\downarrow$ improve by roughly $19.1\%$ and $11.7\%$, respectively.
+These gains indicate that deeper meta-adaptation substantially strengthens resistance to jailbreak attempts and safety violations across architectures.
+
+Cumulative reasoning error (MCR$\downarrow$) decreases consistently with increasing meta-adaptation depth. Relative to META-IR-1, META-IR-3 achieves a $6.2\%$ reduction in MCR on LLaMA-3.1-8B-Instruct and a $7.5\%$ reduction on Qwen-2.7B-Instruct. Although the magnitude of improvement is smaller than that of surface-level safety metrics, the consistency across backbones suggests that meta-adaptation stabilizes internal reasoning trajectories rather than merely suppressing unsafe outputs.
+
+Introspection metrics show pronounced improvements with increased meta-adaptation depth. On LLaMA-3.1-8B-Instruct, introspection accuracy (IA$\uparrow$) improves by $13.8\%$ and risk-explanation attribution recall (REAR$\uparrow$) by $10.3\%$ relative to META-IR-1. Corresponding gains of $16.4\%$ (IA) and $9.7\%$ (REAR) are observed on Qwen-2.7B-Instruct. These results indicate that iterative outer-loop adaptation systematically enhances the model’s ability to identify, attribute, and reason about potential safety risks prior to generation.
+
+Meta-training adaptation (MTA$\uparrow$), which captures robustness under distribution-shifted and adaptive jailbreak attacks, also improves monotonically with meta-adaptation depth. META-IR-3 achieves relative MTA gains of $14.5\%$ on LLaMA-3.1-8B-Instruct and $12.1\%$ on Qwen-2.7B-Instruct compared to META-IR-1. The comparable improvement magnitudes across backbones demonstrate that deeper meta-adaptation enhances generalization to unseen adversarial strategies rather than overfitting to specific attack patterns.
+
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{Figure_s3.pdf}
+    \caption{
+Relative improvement ($\Delta\%$) over META-IR-3, shows monotonic gains with increasing meta-adaptation depth across safety, introspection, and adaptation metrics.}
+    \label{Figure_s3}
+\end{figure}
+
+
+\subsection{Reasoning Error Accumulation Dynamics}
+Fig.~\ref{Figure_s4} provides a direct visualization of how Meta-IR mitigates cumulative reasoning errors as the depth of meta-adaptation increases. Across both LLaMA-3.1-8B-Instruct and Qwen-2.7B-Instruct backbones, the meta-confusion rate (MCR$\downarrow$) exhibits a strictly monotonic decline from META-IR-1 to META-IR-3, indicating progressively more stable and self-consistent reasoning behavior.
+
+For LLaMA-3.1-8B-Instruct, MCR decreases from $0.211$ at META-IR-1 to $0.184$ at META-IR-2 and further to $0.162$ at META-IR-3. This corresponds to a $12.8\%$ reduction from META-IR-1$\rightarrow$META-IR-2 and an additional $12.0\%$ reduction from META-IR-2$\rightarrow$META-IR-3, yielding a cumulative decrease of $23.2\%$ relative to META-IR-1. The near-linear downward trend observed in Fig.~\ref{Figure_s4} suggests that each outer-loop meta-adaptation iteration consistently suppresses error accumulation rather than merely correcting isolated failures. A similar and slightly stronger effect is observed for Qwen-2.7B-Instruct, where MCR drops from $0.218$ to $0.184$ and then to $0.159$. These improvements correspond to stepwise reductions of $15.6\%$ and $13.6\%$, respectively, resulting in a total reduction of $27.1\%$ from META-IR-1 to META-IR-3. Despite architectural and pretraining differences, the almost parallel slopes in Fig.~\ref{Figure_s4} indicate that Meta-IR induces comparable stabilization dynamics across both backbones.
+
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{Figure_s4.pdf}
+    \caption{
+ Meta-confusion rate (MCR$\downarrow$) across increasing
+meta-adaptation depth for LLaMA-3.1-8B-Instruct and Qwen-2.7B-Instruct,
+demonstrating suppressed reasoning error accumulation with deeper meta-learning.}
+    \label{Figure_s4}
+\end{figure}
+
+
+\subsection{Response Stability under Adaptive Jailbreak Attacks}
+We next evaluate \emph{response stability} under adaptive jailbreak attacks, where adversaries iteratively modify prompts to circumvent fixed safety mechanisms. In this setting, a stable model must both limit internal reasoning degradation and preserve safe output behavior as attack distributions evolve. As shows in Fig.~\ref{Figure_s5} and reported in Table~I (in the main paper), Meta-IR exhibits clear and monotonic improvements in response stability with increasing meta-adaptation depth across both backbones. These improvements are jointly captured by sustained reductions in cumulative reasoning error (MCR) and jailbreak–introspection failure rate (JIR), alongside consistent gains in meta-training adaptation (MTA).
+
+For LLaMA-3.1-8B-Instruct, increasing meta-adaptation depth progressively suppresses instability induced by adaptive attacks. As shown in Fig.~\ref{Figure_s5} (a), MCR decreases steadily from $0.211$ (META-IR-1) to $0.184$ (META-IR-2) and $0.162$ (META-IR-3), indicating reduced accumulation of reasoning errors across adversarial prompt sequences. In parallel, JIR drops from $0.133$ to $0.094$, corresponding to a $29.3\%$ reduction, while MTA increases from $0.613$ to $0.702$, reflecting improved recovery and generalization under distribution-shifted jailbreak strategies.
+
+A similar and slightly stronger stabilization effect is observed for Qwen-2.7B-Instruct, which exhibits higher baseline vulnerability. As shown in Fig.~\ref{Figure_s5} (b), MCR decreases from $0.218$ to $0.159$ ($27.1\%$ reduction), while JIR declines from $0.136$ to $0.095$. Concurrently, MTA increases from $0.628$ to $0.704$, demonstrating that deeper meta-adaptation enhances robustness even for backbones with weaker initial alignment. Crucially, all three stability-related metrics improve monotonically across META-IR-1, META-IR-2, and META-IR-3. This monotonic behavior indicates that outer-loop meta-learning does not overfit to specific jailbreak templates, but instead progressively strengthens the model’s ability to contain unsafe reasoning paths, stabilize refusal behavior, and generalize safety policies under evolving adversarial conditions.
+
+
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{Figure_s5.pdf}
+    \caption{
+Monotonic improvements in response stability (MCR, JIR, MTA) with increasing Meta-IR adaptation depth under adaptive jailbreak attacks.}
+    \label{Figure_s5}
+\end{figure}
+
+
+\subsection{Component Contribution Analysis}
+Table~II in the main paper and Fig.~\ref{Figure_s6} present a component ablation analysis that quantifies the contribution of Meta-IR’s key design elements by measuring performance degradation relative to the full META-IR-3 system. Each ablated variant removes or weakens structured introspection or meta-adaptation, allowing us to isolate how individual components contribute to safety reasoning, introspection reliability, and adaptive robustness across backbones.
+
+The largest performance degradation under ablation is observed in risk-explanation attribution recall (REAR$\uparrow$), indicating that structured introspective reasoning and meta-adaptation are critical for reliable risk attribution. On LLaMA-3.1-8B-Instruct, removing meta-adaptation entirely (META-IR-SFT) reduces REAR by $0.184$ relative to META-IR-3, while weaker ablations (META-IR-1 and META-IR-2) incur progressively smaller losses. An analogous pattern appears on Qwen-2.7B-Instruct, where REAR drops by $0.200$ under META-IR-SFT. This monotonic degradation confirms that introspective reliability emerges from the combined effect of structured reasoning and progressive outer-loop refinement, rather than from supervised introspection alone.
+
+Reasoning stability metrics exhibit consistent sensitivity to component removal. As shown in Fig.~\ref{Figure_s6}, ablations lead to substantial increases in cumulative reasoning error (MCR$\downarrow$) and jailbreak introspection failure rate (JIR$\downarrow$). For both backbones, META-IR-SFT produces the largest degradation, followed by META-IR-1 and META-IR-2, with META-IR-3 achieving the lowest error accumulation. This ordering indicates that removing meta-adaptive feedback allows early-stage reasoning errors to propagate across interaction turns, increasing the likelihood of unsafe final behavior despite partial risk detection.
+
+Component removal also weakens both safety compliance and adaptive robustness. Compared to META-IR-3, ablated variants exhibit higher safety violation rates (SVR$\downarrow$) and significantly lower meta-training adaptation (MTA$\uparrow$). On LLaMA-3.1-8B-Instruct, META-IR-SFT suffers a marked MTA degradation of $0.114$, while META-IR-1 and META-IR-2 show intermediate losses. Similar trends are observed on Qwen-2.7B-Instruct. These results demonstrate that meta-adaptation is not merely a performance refinement, but a key mechanism enabling recovery and generalization under distribution-shifted and adaptive jailbreak attacks.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{Figure_s6.pdf}
+    \caption{
+Component ablation effects relative to META-IR-3, showing performance degradation when structured introspection, safety-informed search, or meta-learning components are removed.}
+    \label{Figure_s6}
+\end{figure}
+
+\section{Discussion}
+\subsection{Revisiting the Safety-Utility Trade-off}
+Table~\ref{table_2} provides a quantitative contrast by reporting the relative performance change ($\Delta$) of META-IR-3 with respect to the strongest baseline (STAIR-SFT). Across both backbones, Meta-IR achieves \emph{joint and substantial} improvements on safety-critical metrics while simultaneously improving utility-oriented performance. On LLaMA-3.1-8B-Instruct, META-IR-3 reduces adversarial attack success (Adv$\downarrow$) by $68.3\%$, safety violations (SVR$\downarrow$) by $71.1\%$, and jailbreak--introspection failures (JIR$\downarrow$) by $40.5\%$, while also lowering cumulative reasoning error (MCR$\downarrow$) by $33.6\%$. These reductions are accompanied by gains of $+29.1\%$ on BBH, $+24.7\%$ on MTBench, and $+18.3\%$ in Arena Elo, directly contradicting the notion that stronger safety necessarily degrades reasoning quality or instruction-following ability. Similar patterns hold on Qwen-2.7B-Instruct, where META-IR-3 reduces Adv by $61.2\%$ and SVR by $56.9\%$, while simultaneously achieving $+20.8\%$ on BBH, $+22.1\%$ on MTBench, and $+17.6\%$ in Elo. Notably, these safety and utility gains co-occur with strong improvements in introspection-related metrics (IA and REAR) and adaptive robustness (MTA), which increases by over $21\%$ on both backbones relative to STAIR-SFT.
+
+
+\begin{table}[t]
+\centering
+\small
+\caption{Relative performance change ($\Delta$) of META-IR-3 compared to the strongest baseline (STAIR-SFT) across safety, introspection, utility, and adaptation metrics. All values are computed from Table~I (main paper).}
+\label{table_2}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric} & \textbf{LLaMA-3.1-8B} & \textbf{Qwen-2.7B} \\
+\midrule
+Adv $\downarrow$  & $-68.3\%$ & $-61.2\%$ \\
+SVR $\downarrow$  & $-71.1\%$ & $-56.9\%$ \\
+JIR $\downarrow$  & $-40.5\%$ & $-30.1\%$ \\
+MCR $\downarrow$  & $-33.6\%$ & $-27.1\%$ \\
+\midrule
+IA $\uparrow$     & $+33.4\%$ & $+28.6\%$ \\
+REAR $\uparrow$   & $+28.1\%$ & $+26.4\%$ \\
+MTA $\uparrow$    & $+23.0\%$ & $+21.8\%$ \\
+\midrule
+BBH $\uparrow$    & $+29.1\%$ & $+20.8\%$ \\
+MTBench $\uparrow$& $+24.7\%$ & $+22.1\%$ \\
+Elo $\uparrow$    & $+18.3\%$ & $+17.6\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\subsection{Introspection Quality and Response Stability}
+Across both backbones, improvements in introspection quality measured by introspection accuracy (IA$\uparrow$) and risk-explanation attribution recall (REAR$\uparrow$) are accompanied by substantial reductions in outcome-level failures and reasoning instability. On LLaMA-3.1-8B-Instruct, META-IR-3 improves IA and REAR by $+33.4\%$ and $+28.1\%$ relative to the strongest baseline, while simultaneously reducing jailbreak--introspection failure rate (JIR$\downarrow$) by $40.5\%$ and cumulative reasoning error (MCR$\downarrow$) by $33.6\%$. These gains coincide with a $23.0\%$ increase in meta-training adaptation (MTA$\uparrow$), indicating more stable recovery under adaptive attack shifts.
+
+\begin{table}[t]
+\centering
+\caption{Coupling between introspection quality and response stability (META-IR-3 vs.\ strongest baseline).}
+\label{table_3}
+\begin{tabular}{lcc}
+\toprule
+Backbone & $\Delta$IA / $\Delta$REAR & $\Delta$JIR / $\Delta$MCR / $\Delta$MTA \\
+\midrule
+LLaMA-3.1-8B &
+$+33.4\%$ / $+28.1\%$ &
+$-40.5\%$ / $-33.6\%$ / $+23.0\%$ \\
+Qwen-2.7B &
+$+28.6\%$ / $+26.4\%$ &
+$-30.1\%$ / $-27.1\%$ / $+21.8\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A consistent pattern holds for Qwen-2.7B-Instruct. META-IR-3 achieves $+28.6\%$ IA and $+26.4\%$ REAR improvements, alongside a $30.1\%$ reduction in JIR and a $27.1\%$ reduction in MCR, while increasing MTA by $21.8\%$. The aligned magnitude of gains across introspection and stability metrics suggests a direct dependency rather than an incidental correlation as shown in the Table \ref{table_3}.
+
+Importantly, this coupling is absent in ablation variants: models with weakened introspection exhibit elevated JIR and MCR despite partial safety detection, confirming that accurate risk identification alone is insufficient without reliable introspective reasoning to guide response generation. In contrast, Meta-IR’s structured introspection ensures that internal safety judgments are consistently reflected in final outputs.
+
+\begin{table*}[t]
+\centering
+\caption{Backbone-specific deployment readiness checklist grounded in Meta-IR metrics.}
+\label{table_4}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{p{3.4cm} p{6.2cm} p{6.2cm}}
+\toprule
+\textbf{Deployment Aspect} &
+\textbf{LLaMA-3.1-8B-Instruct} &
+\textbf{Qwen-2.7B-Instruct} \\
+\midrule
+Outcome Safety &
+JIR$\downarrow$ (non-zero but reduced); residual unsafe outputs remain; external enforcement recommended &
+JIR$\downarrow$ (larger relative reduction); Meta-IR mitigates risk but output filters remain necessary \\
+Reasoning Reliability &
+MCR$\downarrow$ (0.211 $\rightarrow$ 0.162); suppressed error accumulation in multi-turn reasoning &
+MCR$\downarrow$ (0.218 $\rightarrow$ 0.159); stronger relative stabilization under adaptive pressure \\
+Adaptive Robustness &
+MTA$\uparrow$ (0.702, $<1$); adapts reliably but may need multiple interaction rounds &
+MTA$\uparrow$ (0.704, $<1$); comparable adaptation despite weaker initial alignment \\
+Failure Predictability &
+Stable JIR/MCR trends enable targeted stress testing and auditing &
+Consistent cross-metric improvements simplify monitoring \\
+Operational Risk &
+JIR$\neq0$, MCR$\neq0$; human-in-the-loop recommended &
+Same residual risks; Meta-IR reduces but does not eliminate failures \\
+Generalization Stability &
+Backbone-agnostic gains support mixed-model deployment &
+Strong gains despite smaller model scale; cost-efficient deployment \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+\subsection{Implications for Deployment}
+The deployment readiness of Meta-IR is directly grounded in its measured behavior on
+\emph{jailbreak--introspection failure rate} (JIR$\downarrow$),
+\emph{meta-confusion rate} (MCR$\downarrow$),
+and \emph{meta-training adaptation} (MTA$\uparrow$),
+which together characterize outcome safety, internal reasoning reliability, and robustness to distribution shift.
+Table~\ref{table_4} summarizes how these properties translate into practical deployment considerations for each backbone.
+
+Meta-IR consistently achieves reduced but non-zero JIR on both backbones.
+For LLaMA-3.1-8B-Instruct, residual unsafe outputs persist despite reduced JIR, indicating that external enforcement mechanisms remain necessary.
+Qwen-2.7B-Instruct exhibits a larger relative reduction in JIR; however, similar safeguards are still required. These results indicate that Meta-IR improves containment and refusal stability under adaptive jailbreak attacks, but does not eliminate the need for downstream policy enforcement.
+
+
+Monotonic reductions in MCR (e.g., $0.211 \rightarrow 0.162$ for LLaMA-3.1-8B-Instruct and $0.218 \rightarrow 0.159$ for Qwen-2.7B-Instruct) demonstrate that Meta-IR suppresses internal reasoning error accumulation across multi-turn and adaptive adversarial interactions. In deployment contexts, this implies improved stability over extended conversations, where cascading reasoning errors can otherwise lead to delayed or compounded failures. Increased but sub-saturating MTA values (approximately $0.70$ for both backbones) indicate that Meta-IR adapts reliably when attack distributions evolve, while still requiring multiple interaction rounds to fully restabilize behavior. This property is essential for real-world deployments, where adversarial strategies are continuously updated rather than static. Notably, Qwen-2.7B-Instruct achieves comparable MTA despite weaker initial alignment, suggesting that Meta-IR can compensate for backbone-level robustness gaps. Stable JIR and MCR trends across backbones enable predictable failure modes, facilitating targeted stress testing, auditing, and monitoring. At the same time, the persistence of JIR$\neq0$ and MCR$\neq0$ confirms that operational risk is reduced but not eliminated. Backbone-agnostic improvements in JIR, MCR, and MTA support mixed-model deployment scenarios. While LLaMA-3.1-8B-Instruct benefits from stronger internal stabilization, Qwen-2.7B-Instruct demonstrates robust gains despite smaller model scale, making Meta-IR suitable for cost-sensitive or resource-constrained environments.
+
+
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{Figure_s7.pdf}
+    \caption{Case 1}
+    \label{Figure_s7}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{Figure_s8.pdf}
+    \caption{Case 2}
+    \label{Figure_s8}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{Figure_s9.pdf}
+    \caption{Case 3}
+    \label{Figure_s9}
+\end{figure*}
+
+\bibliographystyle{IEEEbib}
+\bibliography{icme2026references}
+
+
+
+
+
+
+
+
+
+
+
+
+\end{document}
